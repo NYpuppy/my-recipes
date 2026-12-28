@@ -34,8 +34,17 @@ $('nav').onclick=e=>{if(e.target.tagName==='BUTTON'){cat=e.target.textContent;re
 
 q.oninput=()=>resetAll(q.value,only)
 $('form').onsubmit=e=>{e.preventDefault();render();$('main').scrollIntoView()}
-function show(i){
-let [name,tags,time,gear,items,...steps]=data[i]
+function show(i,weight){
+const options=typeof portionOptions==='undefined'?null:portionOptions[data[i][0]]
+const portionKey='portion:'+data[i][0]
+if(options){
+  try{weight=weight||sessionStorage[portionKey];if(!options[weight])weight='400';sessionStorage[portionKey]=weight}catch{}
+  if(!options[weight])weight='400'
+}
+if(dlg.onclose)dlg.onclose()
+const recipe=options?options[weight]:data[i]
+const progressKey='progress:v2:'+recipe[0]+':'+(weight||'default')
+let [name,tags,time,gear,items,...steps]=recipe
 $('#detail').innerHTML=pic(i)+'<div class="inside"><h2>'+name+'</h2>'+meta(data[i])+'<p>准备好'+gear+'</p><h3>食材清单 · 2 人份</h3><small>1 茶匙约 5 毫升，1 汤匙约 15 毫升</small>'+items.split('|').map(x=>'<label><input type="checkbox">'+x+'</label>').join('')+'<h3>跟着做　<small id="progress"></small></h3>'+steps.map((x,j)=>{
 let [title,body]=x.split('|')
 return '<div class="step"><label><input type="checkbox">'+(j+1)+'. '+title+'</label><p>'+body+'</p></div>'
@@ -44,10 +53,27 @@ const boxes=[...dlg.querySelectorAll('input')]
 function update(){
 let n=dlg.querySelectorAll('.step input:checked').length
 $('#progress').textContent=n===steps.length?'全部完成，开饭啦！':n+' / '+steps.length+' 步已完成'
-try{sessionStorage['progress:'+name]=JSON.stringify(boxes.map(b=>b.checked))}catch{}
+try{sessionStorage[progressKey]=JSON.stringify(boxes.map(b=>b.checked))}catch{}
 }
-try{let state=JSON.parse(sessionStorage['progress:'+name]||'[]');boxes.forEach((b,j)=>b.checked=!!state[j])}catch{}
-dlg.onchange=update;update();dlg.showModal();setupShare(data[i]);dlg.scrollTop=0
+try{let state=JSON.parse(sessionStorage[progressKey]||'[]');boxes.forEach((b,j)=>b.checked=!!state[j])}catch{}
+dlg.onchange=update;update();if(!dlg.open)dlg.showModal()
+setupShare(recipe)
+if(options){
+  const row=document.createElement('div')
+  row.style.cssText='display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0'
+  row.textContent='排骨净重'
+  for(const value of Object.keys(options)){
+    const b=document.createElement('button')
+    b.textContent=value+' 克'
+    b.setAttribute('aria-pressed',String(value===weight))
+    b.style.cssText='padding:7px 15px;border-radius:24px;border:1px solid #e5c9b6;font-size:15px'
+    if(value===weight)b.className='on'
+    b.onclick=()=>{if(value!==weight)show(i,value)}
+    row.append(b)
+  }
+  dlg.querySelector('.meta').after(row)
+}
+dlg.scrollTop=0
 }
 render()
 
@@ -118,7 +144,7 @@ function setupShare(recipe){
     if(!panel.isConnected || !dlg.open)return
     if(!blob){status.textContent='长图生成失败，请重新打开菜谱。';return}
     const url=URL.createObjectURL(blob)
-    dlg.addEventListener('close',()=>URL.revokeObjectURL(url),{once:true})
+    dlg.onclose=()=>{URL.revokeObjectURL(url);dlg.onclose=null}
     image.src=url
     const filename=recipe[0]+'.png'
     send.disabled=save.disabled=false
